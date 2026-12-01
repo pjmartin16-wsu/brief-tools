@@ -5,6 +5,14 @@ TEN={0.25:'3M',0.5:'6M',1:'1Y',2:'2Y',5:'5Y',10:'10Y',30:'30Y'}
 n={TEN[t]:v for t,v in tape['curve'] if t in TEN}; n['1M']=S['curve_1m'][S['close']]; w=S['curve_prior']
 assert tape['meta']['asof']==S['close'], 'tape close and supplement close differ'
 assert 'cp_nf_1m' not in S, 'commercial paper is not carried (A133): remove cp_nf_1m from the supplement'
+assert 'ecb' not in S and 'fx' in S, 'one FX source with the bank editions (1 Dec 2026): supply fx (Federal Reserve H.10 via FRED), not ecb'
+AUDIENCE='For CFOs and treasurers'  # PM's open call (23 Nov CR P1); change here only on PM's written answer
+FOOT_STATUS='Generic market commentary, not tied to any institution; not investment advice.'  # the bank editions' line (an em dash there; a comma here, PM's no-em-dash rule)
+# The site's scope note, word for word (site build ag index.html, "A note on scope"); CR rule 9 compares wording.
+FOOT_SCOPE=('Setnova Advisory LLC is not an investment adviser and is not registered as one. '
+  'The firm works on measurement, method and governance. It does not exercise discretion over any portfolio, take custody of, hold or have access to any client asset, or have assets under management. '
+  'It does not recommend, select, rank or identify securities, issuers, maturities, counterparties or transactions; advise on the value of securities or on the advisability of investing in, purchasing, selling, holding, retaining, reinvesting in, replacing, extending, shortening or rebalancing any security or maturity exposure, or on the timing of any such action; construct portfolios or recommend sectors, allocations or asset classes; execute, arrange or introduce trades; or recommend, structure, arrange or execute hedges or derivative transactions. '
+  'Every such decision stays with your institution.')
 def md(iso): d=dt.date.fromisoformat(iso); return d.strftime('%b ')+str(d.day)
 def note_date(r): return r['note'].replace(' print','').replace(' close','')
 NAVY='#0A2A5E';CY='#35B2C2';CYF='#1D96A6';CYS='#E3F4F7';AMB='#C07A34';GR='#2E7D4F';RD='#B4432A';INK='#1c2531';INK2='#3d4a5c';MU='#5f6b7a';LN='#e2e7ee'
@@ -30,11 +38,19 @@ for i,t in enumerate(T):
     svg+=f'<circle cx="{x(i):.1f}" cy="{y(n[t]):.1f}" r="{4.5 if t=="10Y" else 3}" fill="{CY if t=="10Y" else NAVY}"/><text x="{x(i):.1f}" y="{H-10}" text-anchor="middle" font-size="11" fill="{MU}" font-family="Arial">{t}</text>'
 svg+='</svg>'
 ladder=''.join(f'<td style="padding:6px 4px;text-align:center;font:12px {SANS};color:{INK2};border-top:1px solid {LN}"><div style="color:{MU}">{t}</div><div style="font-weight:600;color:{NAVY};font-size:14px">{n[t]:.2f}</div><div style="color:{col(n[t],w[t])}">{bp(n[t],w[t]).replace(" bp","")}</div></td>' for t in T)
-e=S['ecb'];e1=e[S['close']];e0=e[S['prior']]
+F=S['fx']; FX_ROWS=F['rows']; HAS_PRIOR=any(r[2] is not None for r in FX_ROWS)
 def fx(pair,a,b,dec):
-    ch=(a/b-1)*100
-    return f'<tr><td style="padding:8px 10px;border-bottom:1px solid {LN};font:14px {SANS};color:{INK}">{pair}</td><td style="padding:8px 10px;border-bottom:1px solid {LN};font:600 14px {SANS};color:{NAVY};text-align:right">{a:.{dec}f}</td><td style="padding:8px 10px;border-bottom:1px solid {LN};font:13px {SANS};color:{INK2};text-align:right">{"+" if ch>0 else "−"}{abs(ch):.2f}%</td></tr>'
-fxrows=fx('EUR/USD',e1['USD'],e0['USD'],4)+fx('GBP/USD',e1['USD']/e1['GBP'],e0['USD']/e0['GBP'],4)+fx('USD/CAD',e1['CAD']/e1['USD'],e0['CAD']/e0['USD'],4)+fx('USD/MXN',e1['MXN']/e1['USD'],e0['MXN']/e0['USD'],4)+fx('USD/JPY',e1['JPY']/e1['USD'],e0['JPY']/e0['USD'],2)+fx('USD/CNY',e1['CNY']/e1['USD'],e0['CNY']/e0['USD'],4)
+    cells=f'<td style="padding:8px 10px;border-bottom:1px solid {LN};font:14px {SANS};color:{INK}">{pair}</td><td style="padding:8px 10px;border-bottom:1px solid {LN};font:600 14px {SANS};color:{NAVY};text-align:right">{a:.{dec}f}</td>'
+    if HAS_PRIOR:
+        if b is None: wk='n.a.'
+        else:
+            ch=(a/b-1)*100; wk=("+" if ch>0 else ("−" if ch<0 else ""))+f'{abs(ch):.2f}%'
+        cells+=f'<td style="padding:8px 10px;border-bottom:1px solid {LN};font:13px {SANS};color:{INK2};text-align:right">{wk}</td>'
+    return '<tr>'+cells+'</tr>'
+fxrows=''.join(fx(*r) for r in FX_ROWS)
+fxhead=f'<td style="font:600 11px {SANS};color:{MU};padding:0 10px 6px;text-transform:uppercase;letter-spacing:.06em">Pair</td><td style="font:600 11px {SANS};color:{MU};padding:0 10px 6px;text-align:right;text-transform:uppercase;letter-spacing:.06em">Rate</td>'+(f'<td style="font:600 11px {SANS};color:{MU};padding:0 10px 6px;text-align:right;text-transform:uppercase;letter-spacing:.06em">Week</td>' if HAS_PRIOR else '')
+fxnote=(f'Latest Federal Reserve H.10 observations on FRED, the same figures as the bank editions of this date. Week = change since {md(F["prior"])}.' if HAS_PRIOR else 'Latest Federal Reserve H.10 observations on FRED, the same figures as the bank editions of this date.')
+SRC=['U.S. Treasury daily par yield curve','Federal Reserve Bank of New York (SOFR, SOFR averages, EFFR)','Federal Reserve Board (FOMC statement of Oct 28, 2026; H.15; H.10 foreign exchange rates via FRED; holiday schedule; release calendar)','U.S. Department of the Treasury (auction schedule)']+list(S.get('sources_extra',[]))
 cal=[]
 for it in tape['week']:
     if any(k.lower() in it['it'].lower() for k in S['week_keep']):
@@ -59,7 +75,7 @@ html=f'''<!DOCTYPE html>
 <div style="font:600 12px {SANS};letter-spacing:.16em;text-transform:uppercase;color:{CY}">Setnova Advisory · Corporate Treasury Daily Brief</div>
 <h1 style="margin:10px 0 8px;font:400 34px/1.2 {SERIF};color:#ffffff">Cash, borrowing and the week ahead</h1>
 <div style="font:italic 17px/1.5 {SERIF};color:#d6dde8">{S['deck']}</div>
-<div style="font:13px {SANS};color:#aab6c8;margin-top:14px">{edl} · Markets as of the {S['close_long']} close · For CFOs and treasurers</div>
+<div style="font:13px {SANS};color:#aab6c8;margin-top:14px">{edl} · Markets as of the {S['close_long']} close · {AUDIENCE}</div>
 </td></tr>
 <tr><td style="padding:8px 36px 32px">
 {h2('The Read')}
@@ -72,9 +88,9 @@ html=f'''<!DOCTYPE html>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:6px"><tr>{ladder}</tr></table>
 <div style="font:12px {SANS};color:{MU};margin-top:6px">Yield and change on the week in basis points. 2s10s spread {s210:+d} bp ({md(S['prior'])}: {s210w:+d} bp).</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px"><tr>
-<td width="48%" style="vertical-align:top;padding-right:2%">{h2('Currencies','ECB reference · '+md(S['close']))}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr><td style="font:600 11px {SANS};color:{MU};padding:0 10px 6px;text-transform:uppercase;letter-spacing:.06em">Pair</td><td style="font:600 11px {SANS};color:{MU};padding:0 10px 6px;text-align:right;text-transform:uppercase;letter-spacing:.06em">Rate</td><td style="font:600 11px {SANS};color:{MU};padding:0 10px 6px;text-align:right;text-transform:uppercase;letter-spacing:.06em">Week</td></tr>{fxrows}</table>
-<div style="font:12px/1.5 {SANS};color:{MU};margin-top:6px">Week = change since {md(S['prior'])}. Crosses other than EUR/USD are computed from the ECB&rsquo;s euro rates.</div></td>
+<td width="48%" style="vertical-align:top;padding-right:2%">{h2('Currencies','Federal Reserve H.10 · '+md(F['asof']))}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>{fxhead}</tr>{fxrows}</table>
+<div style="font:12px/1.5 {SANS};color:{MU};margin-top:6px">{fxnote}</div></td>
 <td width="50%" style="vertical-align:top">{h2('This week')}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">{calrows}</table></td></tr></table>
 {h2('What it means for your cash')}
@@ -86,7 +102,9 @@ html=f'''<!DOCTYPE html>
 <a href="https://setnovaadvisory.com/" style="display:inline-block;margin-top:12px;background:{CYF};color:#ffffff;text-decoration:none;font:600 14px {SANS};padding:11px 22px;border-radius:4px">Talk to Setnova Advisory</a></td></tr>
 <tr><td style="padding:20px 36px 26px;font:11px/1.6 {SANS};color:{MU}">
 <p style="margin:0 0 8px">Corporate edition prepared by Setnova Advisory LLC for internal review; not sent to subscribers.</p>
-<p style="margin:0">Sources: U.S. Treasury daily par yield curve; Federal Reserve Bank of New York (SOFR, SOFR averages, EFFR); Federal Reserve Board (FOMC statement of Oct 28, 2026; H.15; holiday schedule; release calendar); U.S. Department of the Treasury (auction schedule); Bureau of Labor Statistics (Consumer Price Index, release calendar); European Central Bank euro reference rates.</p></td></tr>
+<p style="margin:0 0 8px">{FOOT_STATUS}</p>
+<p style="margin:0 0 8px"><b>A note on scope.</b> {FOOT_SCOPE}</p>
+<p style="margin:0">Sources: {'; '.join(SRC)}.</p></td></tr>
 </table></td></tr></table></body></html>'''
 open(OUT,'w').write(html)
 print(len(html))
